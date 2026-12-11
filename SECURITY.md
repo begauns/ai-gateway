@@ -50,8 +50,9 @@ Client-Token (Scopes) ─► ai-gateway ─► Backend-Token ─► LiteLLM ─�
 - Keine Secrets im Image; `.secrets`, `.env`, `data`, `logs` sind ausgeschlossen
   und werden als Volumes gemountet (600/700).
 - Write-Token nur auf dem Build-Host; Pull-Rechner erhalten einen Read-Token.
-- `init-permissions` läuft kurz als root (nur `chown/chmod`, kein Netzwerk);
-  danach läuft das Gateway non-root mit `cap_drop: ALL`.
+- `bootstrap`-Init läuft kurz als root (Config/Secrets seeden, `chown/chmod`,
+  kein Netzwerk); Secrets werden lokal zufällig erzeugt, nie im Image.
+  Danach läuft das Gateway non-root mit `cap_drop: ALL`.
 - Backup-Export/Import nur mit Admin-Session + `X-Admin-Request`; ZIP enthält optional
   Secrets. Import validiert Manifest/SHA-256/YAML/ENV, schreibt atomar und nutzt nur eine
   transiente `/tmp`-Rollback-Kopie (sofort gelöscht); keine dauerhaften Server-Backups.

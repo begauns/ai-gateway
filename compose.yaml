@@ -2,13 +2,11 @@ services:
   init-permissions:
     image: ghcr.io/${GHCR_OWNER:-begauns}/ai-gateway:${AI_GATEWAY_TAG:-latest}
     user: "0:0"
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - >-
-        set -e;
-        chown -R ${PUID:-1000}:${PGID:-1000} /config /secrets /data /logs;
-        chmod 700 /secrets /data /logs;
-        find /secrets -maxdepth 1 -type f -exec chmod 600 {} +
+    entrypoint: ["/app/deploy/docker/bootstrap.sh"]
+    environment:
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-admin}"
     volumes:
       - ./config:/config
       - ./.secrets:/secrets

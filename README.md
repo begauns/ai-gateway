@@ -117,12 +117,16 @@ Für reproduzierbare Deployments `AI_GATEWAY_TAG=sha-…` setzen.
 
 ### Erststart / Rechte
 
-`compose.yaml` enthält einen **`init-permissions`**-Service: er läuft kurz als root,
-setzt `chown/chmod` auf `config/`, `.secrets/`, `data/` und `logs/` und beendet sich.
+`compose.yaml` enthält einen **`bootstrap`**-Init-Service: er läuft kurz als root,
+kopiert fehlende Config-Dateien aus dem Image, erzeugt fehlende Secrets
+(`LITELLM_MASTER_KEY`, `ADMIN_SESSION_SECRET`, Admin-Bootstrap-Passwort,
+leere `clients.yaml`), setzt `chown/chmod` und beendet sich.
 Der Gateway startet erst danach (`depends_on: service_completed_successfully`).
-Ein manuelles `chown` beim Erststart ist damit nicht nötig.
 
-`PUID`/`PGID` in `.env` müssen zum gewünschten Owner passen (Default 1000).
+- Vorhandene Dateien werden **nie überschrieben**.
+- `ADMIN_PASSWORD` kommt aus `.env` (Default `admin`) und wird nur beim ersten
+  Seed in `gateway.env` geschrieben; danach gewinnt ein per UI gesetzter Hash.
+- `PUID`/`PGID` in `.env` müssen zum gewünschten Owner passen (Default 1000).
 
 Fallback ohne Init-Service/Compose-V2:
 
@@ -187,9 +191,9 @@ lassen sich über **Einstellungen → Registry** ergänzen.
   Alternativ interaktiv: `sudo docker login ghcr.io -u <owner>` und Token einfügen.
   Der Read-Token braucht `read:packages`; danach nutzt `docker compose pull` die
   gespeicherten Credentials.
-- **Zusätzlich im Compose-Ordner:** `config/`, `.secrets/`, `data/`, `logs/`.
-  `config/` aus dem Repo übernehmen; `.secrets/` aus
-  `deploy/docker/gateway.env.example` und `litellm.env.example` befüllen.
+- **Zusätzlich im Compose-Ordner:** Der Bootstrap legt `config/`, `.secrets/`,
+  `data/` und `logs/` beim ersten Start automatisch an. File Browser nur für
+  spätere Änderungen (z. B. OpenCode-Host) nötig.
 - **OpenCode:** in `config/gateway.docker.yaml` `agents.servers.main` passend setzen
   (`http://opencode-host:4096` oder `http://host.docker.internal:4096`).
 - **Compose V2:** `init-permissions` nutzt `service_completed_successfully`. Ältere
