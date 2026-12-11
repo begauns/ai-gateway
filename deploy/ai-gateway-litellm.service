@@ -1,0 +1,23 @@
+[Unit]
+Description=AI Gateway - bundled LiteLLM (127.0.0.1:4001)
+Documentation=file://%h/dev/ai-gateway/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/dev/ai-gateway
+EnvironmentFile=%h/dev/ai-gateway/.secrets/litellm.env
+ExecStart=%h/dev/ai-gateway/.venv/bin/litellm --config config/providers.yaml --host 127.0.0.1 --port 4001
+Restart=on-failure
+RestartSec=8
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=%h/dev/ai-gateway/logs
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=default.target

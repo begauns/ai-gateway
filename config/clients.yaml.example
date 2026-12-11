@@ -1,0 +1,10 @@
+# Copy to .secrets/clients.yaml (chmod 600; gitignored).
+# Keine Clients sind vorkonfiguriert.
+clients: []
+# Beispiel:
+# clients:
+#   - name: example
+#     token: "sk-CHANGE_ME"
+#     scopes: [model]
+#     models: ["*"]
+#     projects: []

@@ -1,0 +1,18 @@
+# Provider-Einstellungen. Leer = keine vorkonfigurierten Provider.
+providers: []
+# Beispiele (ohne echte Keys):
+# - name: openai
+#   prefix: openai
+#   discovery: openai
+#   api_key_env: OPENAI_API_KEY
+#   base: https://api.openai.com/v1
+#   apply_base: false
+#   mode: chat
+# - name: ollama
+#   prefix: openai
+#   discovery: openai
+#   api_key_env: OLLAMA_API_KEY
+#   base_env: OLLAMA_OPENAI_BASE_URL
+#   base: http://localhost:11434/v1
+#   apply_base: true
+#   mode: chat

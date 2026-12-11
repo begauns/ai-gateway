@@ -1,0 +1,23 @@
+[Unit]
+Description=AI Gateway (one app: auth/scopes, model proxy, agent adapter)
+Documentation=file://%h/dev/ai-gateway/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/dev/ai-gateway
+EnvironmentFile=%h/dev/ai-gateway/.secrets/gateway.env
+ExecStart=%h/dev/ai-gateway/.venv/bin/uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8010
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/dev/ai-gateway/logs %h/dev/ai-gateway/data %h/dev/ai-gateway/config %h/dev/ai-gateway/.secrets
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=default.target

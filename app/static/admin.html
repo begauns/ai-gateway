@@ -1,0 +1,1100 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ai-gateway admin</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; margin: 0; background:#0f1115; color:#e6e6e6; }
+  header { background:#161a22; padding:10px 16px; display:flex; gap:12px; align-items:center; border-bottom:1px solid #2a3140; }
+  header h1 { font-size:16px; margin:0; }
+  nav { display:flex; gap:4px; flex-wrap:wrap; }
+  nav button { background:transparent; color:#9fb0c8; border:1px solid transparent; padding:6px 10px; border-radius:6px; cursor:pointer; }
+  nav button.active { color:#fff; border-color:#3a4a63; background:#1d2430; }
+  main { padding:16px; max-width:1100px; margin:0 auto; }
+  .card { background:#161a22; border:1px solid #2a3140; border-radius:10px; padding:14px; margin-bottom:14px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; }
+  .k { color:#8ea2bd; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .v { font-size:15px; }
+  input, textarea, select { width:100%; box-sizing:border-box; background:#0f1115; color:#e6e6e6; border:1px solid #33405a; border-radius:6px; padding:8px; font:inherit; }
+  textarea { min-height:260px; font-family: ui-monospace, monospace; font-size:12px; }
+  button.primary { background:#2f6fed; color:#fff; border:none; padding:8px 14px; border-radius:6px; cursor:pointer; }
+  button.ghost { background:#1d2430; color:#cfe0ff; border:1px solid #33405a; padding:6px 10px; border-radius:6px; cursor:pointer; }
+  button.danger { background:#7a2230; color:#ffd9df; border:none; padding:6px 10px; border-radius:6px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:7px; border-bottom:1px solid #242b38; }
+  th { color:#8ea2bd; font-weight:600; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+  .chip { width:auto; padding:3px 8px; border-radius:12px; border:1px solid #33405a; background:#0f1115; color:#c9d4e6; font-size:12px; cursor:pointer; }
+  .chip.active { background:#2b6cb0; border-color:#2b6cb0; color:#fff; }
+  .msg { color:#ffd27a; font-size:13px; }
+  .ok { color:#7ee2a8; }
+  .err { color:#ff9aa6; }
+  .tokenbox { background:#0d1520; border:1px dashed #365a8c; border-radius:8px; padding:10px; margin-top:10px; font-family:ui-monospace, monospace; font-size:12px; word-break:break-all; }
+  #login { max-width:360px; margin:12vh auto; }
+  .hidden { display:none; }
+  label { font-size:13px; color:#b7c6da; display:block; margin:8px 0 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ai-gateway admin</h1>
+  <nav id="nav" class="hidden">
+    <button data-tab="overview" class="active">Übersicht</button>
+    <button data-tab="models">Modelle</button>
+    <button data-tab="providers">Provider</button>
+    <button data-tab="clients">Clients / Tokens</button>
+    <button data-tab="settings">Einstellungen</button>
+  </nav>
+  <span style="flex:1"></span>
+  <button id="logout" class="ghost hidden">Abmelden</button>
+</header>
+<div id="defaultPwWarning" class="msg err hidden" style="margin:10px 0;padding:10px;border:1px solid #a33;border-radius:8px">
+  Standardpasswort „admin" aktiv – bitte unter Einstellungen → Administrator-Kennwort ändern.
+</div>
+<main>
+  <div id="login" class="card hidden">
+    <h2 style="margin-top:0">Anmeldung</h2>
+    <label for="pw">Admin-Passwort</label>
+    <input id="pw" type="password" autocomplete="current-password">
+    <div class="row" style="margin-top:12px">
+      <button id="loginBtn" class="primary">Anmelden</button>
+      <span id="loginMsg" class="msg"></span>
+    </div>
+  </div>
+
+  <section id="tab-overview" class="tab hidden">
+    <div class="card"><h2 style="margin-top:0">Übersicht</h2><div id="overview"></div></div>
+  </section>
+
+  <section id="tab-models" class="tab hidden">
+    <div class="card"><h2 style="margin-top:0">Modelle</h2><div id="models"></div></div>
+    <div class="card">
+      <h3 style="margin-top:0">Modell/Agent testen</h3>
+      <label>Modell/Agent</label><select id="testModel"></select>
+      <label>Prompt/Input (chat/embedding) bzw. Query + Dokumente (rerank, zeilenweise)</label><textarea id="testPrompt" rows="3" style="min-height:64px">Antworte exakt mit: PONG</textarea>
+      <div class="row" style="margin-top:10px">
+        <button id="testBtn" class="primary">Testen</button>
+        <button id="infoBtn" class="ghost">Fähigkeiten</button>
+        <span id="testMsg" class="msg"></span>
+      </div>
+      <pre id="testOut" class="tokenbox hidden"></pre>
+    </div>
+  </section>
+
+  <section id="tab-providers" class="tab hidden">
+    <div class="card">
+      <h2 style="margin-top:0">Provider-Einstellungen</h2>
+      <p class="msg">Prefix + Key-ENV/Base-ENV. Danach „Modelle abrufen".</p>
+      <div style="overflow:auto"><table id="providerSettingsTable"></table></div>
+      <div class="row" style="margin-top:10px">
+        <select id="providerPreset" style="max-width:280px"></select>
+        <button id="addProviderSetting" class="ghost">+ Provider</button>
+        <button id="saveProviderSettings" class="primary">Speichern</button>
+        <span id="providerSettingsMsg" class="msg"></span>
+      </div>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Verfügbare Modelle/Agenten abrufen</h2>
+      <div class="row">
+        <select id="discoverProvider" style="max-width:280px"></select>
+        <button id="discoverBtn" class="primary">Modelle/Agenten abrufen</button>
+        <span id="discoverMsg" class="msg"></span>
+      </div>
+      <div id="discoverList" style="margin-top:10px"></div>
+      <div class="row" style="margin-top:10px">
+        <button id="applyDiscover" class="primary">Auswahl übernehmen</button>
+        <button id="restartProviders" class="ghost">LiteLLM + App neu starten</button>
+        <span id="applyMsg" class="msg"></span>
+      </div>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Provider / Modelle / Agenten</h2>
+      <p class="msg">Modelle (chat/embedding) und Agenten (Modus agent) in einer Liste. Agenten kommen über „Modelle/Agenten abrufen".</p>
+      <div style="overflow:auto"><table id="providersTable"></table></div>
+      <div class="row" style="margin-top:10px">
+        <button id="addProviderRow" class="ghost">+ Modell</button>
+        <button id="saveProvidersStructured" class="primary">Speichern</button>
+        <button id="restartLitellm1" class="ghost">LiteLLM + App neu starten</button>
+        <span id="providersMsg" class="msg"></span>
+      </div>
+    </div>
+  </section>
+
+
+
+  <section id="tab-clients" class="tab hidden">
+    <div class="card">
+      <h2 style="margin-top:0">Clients / Tokens</h2>
+      <div id="clientsSummary" class="msg" style="margin-bottom:8px"></div>
+      <div id="clientsTable"></div>
+    </div>
+    <div class="card hidden" id="clientEditCard">
+      <h3 style="margin-top:0">Client bearbeiten: <span id="editClientName"></span></h3>
+      <label>Name</label><input id="editName">
+      <label>Token</label>
+      <div class="row"><input id="editToken" placeholder="wird geladen …" style="flex:1"><button id="copyClientToken" class="ghost" type="button">Kopieren</button></div>
+      <label>Scopes (Komma): model, agent, admin</label><input id="editScopes">
+      <label>Modelle (Komma, oder *)</label><input id="editModels">
+      <label>Projekte (Komma, oder *)</label><input id="editProjects">
+      <details id="clientOptions" style="margin-top:8px">
+        <summary>Verfügbare Modelle/Projekte anzeigen</summary>
+        <div class="msg" style="margin-top:6px">Modelle (Klick = auswählen/abwählen, * = alle)</div>
+        <div id="editModelChips" class="chips"></div>
+        <div class="msg" style="margin-top:10px">Projekte (Klick = auswählen/abwählen, * = alle)</div>
+        <div id="editProjectChips" class="chips"></div>
+      </details>
+      <details id="clientSessions" style="margin-top:8px">
+        <summary>Session-Einschränkung (optional)</summary>
+        <div class="msg" style="margin-top:6px">Projekte auswählen, dann „Sessions laden". Keine Auswahl = alle Sessions.
+          Ausgewählte Sessions erscheinen beim Client als <code>oc:&lt;projekt&gt;#&lt;session&gt;</code> in
+          <code>/v1/models</code>. <code>X-OpenCode-Session</code> bleibt optional; bei mehreren Sessions
+          empfiehlt sich das Session-Modell.</div>
+        <div class="row" style="margin-top:6px">
+          <input id="sessionProject" placeholder="Projekt (optional, z. B. projekt)" style="flex:1">
+          <button id="loadClientSessions" class="ghost" type="button">Sessions laden</button>
+          <span id="clientSessionsMsg" class="msg"></span>
+        </div>
+        <div id="editSessions"></div>
+      </details>
+      <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="editDisabled" style="width:auto"> deaktiviert</label>
+      <div class="row" style="margin-top:10px">
+        <button id="saveClient" class="primary">Speichern</button>
+        <button id="rotateClient" class="ghost">Token neu erzeugen</button>
+        <button id="cancelClient" class="ghost">Abbrechen</button>
+        <span id="editClientMsg" class="msg"></span>
+      </div>
+    </div>
+    <div class="card hidden" id="clientSetupCard">
+      <h3 style="margin-top:0">Client einrichten: <span id="setupClientName"></span></h3>
+      <p class="msg">Enthält den Client-Token (Secret). Nur im vertrauenswürdigen Netz kopieren.</p>
+      <pre id="clientSetup" class="tokenbox"></pre>
+      <div class="row" style="margin-top:10px">
+        <button id="copyClientSetup" class="primary" type="button">Alles kopieren</button>
+        <button id="rotateSetupToken" class="ghost" type="button">Token neu erzeugen</button>
+        <button id="closeClientSetup" class="ghost" type="button">Schließen</button>
+        <span id="setupMsg" class="msg"></span>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Neuen Client anlegen</h3>
+      <label>Name</label><input id="newName" placeholder="openwebui-model">
+      <label>Scopes (Komma): model, agent</label><input id="newScopes" value="model">
+      <label>Modelle (Komma, oder *)</label><input id="newModels" value="*">
+      <label>Projekte (Komma, oder *)</label><input id="newProjects" value="">
+      <div class="row" style="margin-top:10px"><button id="createClient" class="primary">Anlegen</button><span id="createMsg" class="msg"></span></div>
+      <div id="created" class="tokenbox hidden"></div>
+    </div>
+  </section>
+
+  <section id="tab-settings" class="tab hidden">
+    <div class="card">
+      <h2 style="margin-top:0">Einstellungen</h2>
+      <div class="row">
+        <button id="restartLitellm3" class="ghost">LiteLLM neu starten</button>
+        <button id="restartApp2" class="ghost">App neu starten</button>
+        <button id="restartAll" class="danger">Alles neu starten</button>
+      </div>
+      <p id="settingsMsg" class="msg"></p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Administrator-Kennwort ändern</h3>
+      <p class="msg">Schreibt den neuen Hash in <code>gateway.env</code> und das Kennwort in
+        <code>.secrets/admin-password.txt</code> (600). Andere Admin-Sitzungen werden abgemeldet.</p>
+      <label>Aktuelles Kennwort</label><input id="adminPwCurrent" type="password" autocomplete="current-password">
+      <label>Neues Kennwort (min. 10 Zeichen)</label><input id="adminPwNew" type="password" autocomplete="new-password">
+      <label>Neues Kennwort wiederholen</label><input id="adminPwConfirm" type="password" autocomplete="new-password">
+      <div class="row" style="margin-top:10px">
+        <button id="changeAdminPassword" class="primary" type="button">Kennwort ändern</button>
+        <span id="adminPwMsg" class="msg"></span>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Backup & Wiederherstellung</h3>
+      <p class="msg">Backup enthält standardmäßig <b>Secrets</b> (Keys, Tokens, Admin-Hash).
+        Sicher aufbewahren. Import überschreibt die Konfiguration und startet App + LiteLLM neu;
+        danach ist ein erneutes Login nötig.</p>
+      <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="backupIncludeSecrets" checked style="width:auto"> Secrets einschließen</label>
+      <div class="row" style="margin-top:8px">
+        <button id="backupDownload" class="primary" type="button">Backup herunterladen</button>
+      </div>
+      <label>Backup auswählen (.zip)</label><input id="backupFile" type="file" accept=".zip,application/zip">
+      <div class="row" style="margin-top:10px">
+        <button id="backupRestore" class="danger" type="button">Backup wiederherstellen</button>
+        <span id="backupMsg" class="msg"></span>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Erweitert (nur Ausnahmen)</h3>
+      <p class="msg">Normalerweise nicht nötig: Provider-Keys/Base-URLs werden im Tab „Provider" gepflegt,
+        Modelle/Agenten/Reranker über „Provider" und „Modelle", Clients über „Clients / Tokens".</p>
+      <details style="margin-top:10px">
+        <summary>Registry (gateway.yaml) — Roh-Editor</summary>
+        <p class="msg">Wird durch „Auswahl übernehmen" (Modelle/Agenten/Reranker) gepflegt. Manuelle Änderung
+          nur für Ausnahmen/Debugging; danach App neu starten.</p>
+        <textarea id="registryText"></textarea>
+        <div class="row" style="margin-top:10px">
+          <button id="saveRegistry" class="primary">Speichern</button>
+          <button id="restartApp1" class="ghost">App neu starten</button>
+          <span id="registryMsg" class="msg"></span>
+        </div>
+      </details>
+      <details style="margin-top:10px">
+        <summary>Provider-Registry (providers.yaml) — Roh-Editor</summary>
+        <p class="msg">LiteLLM-<code>model_list</code>; wird durch die Provider-Übernahme gepflegt.
+          Manuell nur für Ausnahmen; danach LiteLLM neu starten.</p>
+        <textarea id="providersText"></textarea>
+        <div class="row" style="margin-top:10px">
+          <button id="saveProviders" class="primary">Speichern</button>
+          <button id="restartProvidersRaw" class="ghost">LiteLLM neu starten</button>
+          <span id="providersRawMsg" class="msg"></span>
+        </div>
+      </details>
+      <details style="margin-top:10px">
+        <summary>LiteLLM-ENV (litellm.env) — Roh-Editor</summary>
+        <p class="msg">Enthält Secrets. Nur für zusätzliche ENV-Variablen/Ausnahmen; Provider-Key und Base-URL
+          werden automatisch geschrieben. Kommentare auf eigenen Zeilen.</p>
+        <textarea id="envText"></textarea>
+        <div class="row" style="margin-top:10px">
+          <button id="saveEnv" class="primary">Speichern</button>
+          <button id="restartLitellm2" class="ghost">LiteLLM neu starten</button>
+          <span id="envMsg" class="msg"></span>
+        </div>
+      </details>
+      <details style="margin-top:10px">
+        <summary>Clients / Tokens (clients.yaml) — Roh-Editor</summary>
+        <p class="msg">Enthält Tokens im Klartext (Datei 600, gitignored). Normalerweise über die Tabelle
+          pflegen; Änderungen greifen per Hot-Reload ohne Neustart.</p>
+        <textarea id="clientsText"></textarea>
+        <div class="row" style="margin-top:10px">
+          <button id="saveClientsRaw" class="primary">Speichern</button>
+          <span id="clientsRawMsg" class="msg"></span>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const api = async (path, opts = {}) => {
+  const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+  if (opts.method && opts.method !== 'GET') headers['X-Admin-Request'] = '1';
+  const res = await fetch(path, Object.assign({ credentials: 'same-origin' }, opts, { headers }));
+  const text = await res.text();
+  let data; try { data = JSON.parse(text); } catch { data = text; }
+  if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status), { data });
+  return data;
+};
+const show = (id) => { document.querySelectorAll('.tab').forEach(e => e.classList.add('hidden')); $(id).classList.remove('hidden'); };
+const nav = $('nav');
+const setAuth = (yes) => {
+  $('login').classList.toggle('hidden', yes);
+  nav.classList.toggle('hidden', !yes);
+  $('logout').classList.toggle('hidden', !yes);
+  if (yes) show('tab-overview'); else { show('login'); showDefaultPw(false); }
+};
+const showDefaultPw = (on) => $('defaultPwWarning').classList.toggle('hidden', !on);
+const setMsg = (id, text, ok) => { const e = $(id); e.textContent = text; e.className = 'msg ' + (ok ? 'ok' : 'err'); };
+
+nav.querySelectorAll('button').forEach(b => b.onclick = () => {
+  nav.querySelectorAll('button').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  show('tab-' + b.dataset.tab);
+  const t = b.dataset.tab;
+  if (t === 'overview') loadOverview();
+  if (t === 'models') loadModels();
+  if (t === 'providers') { loadProviders(); loadProviderSettings(); }
+  if (t === 'clients') loadClients();
+  if (t === 'settings') { loadEditor('registry'); loadEditor('providers'); loadEditor('env'); loadEditor('clientsRaw'); }
+});
+
+async function init() {
+  try { const me = await api('/admin/api/me'); setAuth(!!me.authenticated); showDefaultPw(!!me.default_password); if (me.authenticated) loadOverview(); }
+  catch { setAuth(false); }
+}
+$('loginBtn').onclick = async () => {
+  try {
+    const r = await api('/admin/api/login', { method: 'POST', body: JSON.stringify({ password: $('pw').value }) });
+    setAuth(true); showDefaultPw(!!r.default_password); loadOverview();
+  } catch (e) { setMsg('loginMsg', (e.data && e.data.error) || 'Login fehlgeschlagen', false); }
+};
+$('logout').onclick = async () => { try { await api('/admin/api/logout', { method: 'POST' }); } catch {} setAuth(false); };
+
+async function loadOverview() {
+  try {
+    const o = await api('/admin/api/overview');
+    const provRows = (o.providers||[]).map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.mode)}</td><td>${esc(p.base)}</td><td>${p.key_set?'gesetzt':'-'}</td></tr>`).join('');
+    const agentRows = (o.agents||[]).map(a => `<tr><td>${esc(a.name)}</td><td>${esc(a.server)}</td><td>${esc(a.directory)}</td></tr>`).join('');
+    const rerankRows = (o.rerank_models||[]).map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.base)}</td></tr>`).join('');
+    const g = o.gateway || {};
+    const epRows = (g.endpoints||[]).map(e => `<tr><td>${esc(e.method)}</td><td>${esc(e.path)}</td><td>${esc(e.description)}</td></tr>`).join('');
+    const backendRows = (g.backends||[]).map(b => `<tr><td>${esc(b.name)}</td><td>${esc(b.url)}</td></tr>`).join('');
+    const serverRows = (g.agent_servers||[]).map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.url)}</td></tr>`).join('');
+    $('overview').innerHTML = `
+      <h3 style="margin-top:0">${esc(g.name || 'ai-gateway')}</h3>
+      <div class="grid">
+        <div><div class="k">Base URL</div><div class="v">${esc(g.base_url)}</div></div>
+        <div><div class="k">Admin-UI</div><div class="v">${esc(g.admin_url)}</div></div>
+        <div><div class="k">Health</div><div class="v">${esc(g.health_url)}</div></div>
+        <div><div class="k">Auth</div><div class="v">Authorization: Bearer</div></div>
+      </div>
+      <h3>Endpunkte</h3>
+      <table><tr><th>Methode</th><th>Pfad</th><th>Beschreibung</th></tr>${epRows}</table>
+      <h3>Backends</h3>
+      <table><tr><th>Name</th><th>URL</th></tr>${backendRows}</table>
+      ${serverRows ? `<h3>Agent-Server</h3><table><tr><th>Name</th><th>URL</th></tr>${serverRows}</table>` : ''}
+      <h3>Status</h3>
+      <div class="grid">
+        <div><div class="k">Provider</div><div class="v">${(o.providers||[]).length}</div></div>
+        <div><div class="k">Chat-Modelle</div><div class="v">${o.chat_models}</div></div>
+        <div><div class="k">Embeddings</div><div class="v">${(o.embedding_models||[]).length}</div></div>
+        <div><div class="k">Agenten/Projekte</div><div class="v">${(o.agents||[]).length}</div></div>
+        <div><div class="k">Reranker</div><div class="v">${(o.rerank_models||[]).length}</div></div>
+        <div><div class="k">Tokens</div><div class="v">${o.tokens}</div></div>
+      </div>
+      <h3>Provider (Konfiguration)</h3>
+      <table><tr><th>Name</th><th>Modus</th><th>Base-URL</th><th>Key</th></tr>${provRows}</table>
+      <h3>Agent-Projekte</h3>
+      <table><tr><th>Projekt</th><th>Server</th><th>Verzeichnis</th></tr>${agentRows}</table>
+      <h3>Reranker</h3>
+      <table><tr><th>Modell</th><th>Base-URL</th></tr>${rerankRows}</table>
+      <h3>Pfade</h3>
+      <table><tr><th>Datei</th><th>Pfad</th></tr>${Object.entries(o.paths).map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`;
+  } catch (e) { $('overview').textContent = 'Fehler: ' + (e.data?.error || e.message); }
+}
+function setTestPrompt(){
+  const sel=$('testModel'); const opt=sel.options[sel.selectedIndex];
+  const type=opt?opt.dataset.type:'chat';
+  if (type==='embedding') $('testPrompt').value='hallo welt';
+  else if (type==='agent') $('testPrompt').value='Antworte nur mit OK. Fuehre keine Tools aus.';
+  else if (type==='rerank') $('testPrompt').value='Was ist die Hauptstadt von Frankreich?\nParis ist die Hauptstadt von Frankreich.\nBerlin ist die Hauptstadt von Deutschland.\nRom ist die Hauptstadt von Italien.';
+  else $('testPrompt').value='Antworte exakt mit: PONG';
+}
+async function loadModels() {
+  try {
+    const m = await api('/admin/api/models');
+    const row = (x, type) => `<tr><td>${esc(x.id)}</td><td>${esc(x.provider||'-')}</td><td>${type}</td></tr>`;
+    $('models').innerHTML = `<table><tr><th>Modell</th><th>Provider</th><th>Typ</th></tr>
+      ${m.chat.map(x=>row(x,'chat')).join('')}
+      ${m.embeddings.map(x=>row(x,'embedding')).join('')}
+      ${m.agents.map(a=>`<tr><td>${esc(a.id)}</td><td>${esc(a.provider||'-')}</td><td>agent (${esc(a.project)})</td></tr>`).join('')}
+      ${(m.rerank||[]).map(x=>row(x,'rerank')).join('')}</table>`;
+    const opts = [];
+    m.chat.forEach(x=>opts.push(`<option value="${esc(x.id)}" data-type="chat">${esc(x.id)} (chat, ${esc(x.provider||'-')})</option>`));
+    m.embeddings.forEach(x=>opts.push(`<option value="${esc(x.id)}" data-type="embedding">${esc(x.id)} (embedding, ${esc(x.provider||'-')})</option>`));
+    m.agents.forEach(a=>opts.push(`<option value="${esc(a.id)}" data-type="agent">${esc(a.id)} (agent)</option>`));
+    (m.rerank||[]).forEach(x=>opts.push(`<option value="${esc(x.id)}" data-type="rerank">${esc(x.id)} (rerank, ${esc(x.provider||'-')})</option>`));
+    $('testModel').innerHTML = opts.join('');
+    $('testModel').onchange = setTestPrompt;
+    setTestPrompt();
+  } catch (e) { $('models').textContent = 'Fehler: ' + e.message; }
+}
+$('testBtn').onclick = async () => {
+  if ($('testModel').value.startsWith('oc:')) {
+    if (!confirm('Agent-Test führt echte Tools (edit/bash) im Projekt aus. Fortfahren?')) return;
+  }
+  $('testOut').classList.remove('hidden'); $('testOut').textContent = '…'; setMsg('testMsg','',true);
+  try {
+    const r = await api('/admin/api/models/test', { method:'POST', body: JSON.stringify({ model: $('testModel').value, prompt: $('testPrompt').value }) });
+    if (!r.ok) {
+      let msg = 'Fehler: ' + r.error + (r.status ? ' (HTTP ' + r.status + ')' : '');
+      if (r.detail) msg += '\n' + r.detail;
+      $('testOut').textContent = msg;
+      return;
+    }
+    if (r.type === 'rerank') {
+      const rows=(r.results||[]).map(x=>`${Number(x.relevance_score).toFixed(4)}  [${x.index}] ${x.document??''}`).join('\n');
+      $('testOut').textContent = `Rerank: ${r.model}\nQuery: ${r.query}\n\n${rows}`;
+    } else if (r.type === 'embedding') {
+      $('testOut').textContent = `Embedding: dim=${r.dim}\nsample=${JSON.stringify(r.sample)}`;
+    } else {
+      $('testOut').textContent = (r.content||'') + (r.note ? '\n\n(' + r.note + ')' : '');
+    }
+  } catch (e) { $('testOut').textContent = 'Fehler: ' + e.message; }
+};
+
+$('infoBtn').onclick = async () => {
+  const model = $('testModel').value;
+  if(!model) return;
+  $('testOut').classList.remove('hidden'); $('testOut').textContent = '…';
+  setMsg('testMsg','',true);
+  try {
+    const r = await api('/admin/api/models/info', { method:'POST', body: JSON.stringify({ model }) });
+    if (!r.ok) { $('testOut').textContent = 'Fehler: ' + (r.error || 'unbekannt'); return; }
+    const info = r.info || {};
+    const lines = [];
+    lines.push(`Modell: ${r.model}`);
+    lines.push(`Typ:    ${r.type}`);
+    if (info.mode) lines.push(`Modus:  ${info.mode}`);
+    if (info.provider) lines.push(`Provider: ${info.provider}`);
+    if (info.upstream_model) lines.push(`Upstream: ${info.upstream_model}`);
+    if (info.context_length != null) lines.push(`Kontext: ${info.context_length} Tokens`);
+    if (info.max_input_tokens != null) lines.push(`Max Input: ${info.max_input_tokens}`);
+    if (info.max_output_tokens != null) lines.push(`Max Output: ${info.max_output_tokens}`);
+    else if (r.type === 'embedding') lines.push('Max Output: nicht anwendbar (Embeddings)');
+    if (info.max_tokens != null) lines.push(`Max Tokens: ${info.max_tokens}`);
+    if (info.modalities) lines.push(`Modalitäten: input=${(info.modalities.input||[]).join(',')||'-'} output=${(info.modalities.output||[]).join(',')||'-'}`);
+    const caps = info.capabilities || {};
+    const capLines = Object.entries(caps).filter(([,v]) => v === true || v === false)
+      .map(([k,v]) => `${k}=${v ? 'ja' : 'nein'}`);
+    if (capLines.length) lines.push(`Fähigkeiten: ${capLines.join(', ')}`);
+    if (info.supported_openai_params && info.supported_openai_params.length)
+      lines.push(`Parameter: ${info.supported_openai_params.join(', ')}`);
+    const pr = info.pricing || {};
+    if (pr.input_per_million != null || pr.output_per_million != null) {
+      lines.push(`Preis/1M: input=${pr.input_per_million ?? '-'} output=${pr.output_per_million ?? '-'}${pr.free ? ' (FREE)' : ''}`);
+    } else if (pr.free) {
+      lines.push('Preis: FREE');
+    }
+    if (info.project) lines.push(`Projekt: ${info.project}`);
+    if (info.server) lines.push(`Server: ${info.server}`);
+    if (info.directory) lines.push(`Verzeichnis: ${info.directory}`);
+    if (info.model_id) lines.push(`TEI-Modell: ${info.model_id}`);
+    if (info.max_input_length != null) lines.push(`Max Input (TEI): ${info.max_input_length}`);
+    if (info.max_batch_tokens != null) lines.push(`Max Batch (TEI): ${info.max_batch_tokens}`);
+    if (info.dtype) lines.push(`Dtype: ${info.dtype}`);
+    if (info.ollama_model) lines.push(`Ollama-Modell: ${info.ollama_model}`);
+    if (info.ollama_details) {
+      const d = info.ollama_details;
+      lines.push(`Details: ${[d.family, d.parameter_size, d.quantization_level, d.format].filter(Boolean).join(' ')}`);
+    }
+    if (info.embedding_dimensions != null) lines.push(`Embedding-Dimension: ${info.embedding_dimensions}`);
+    if (info.context_note) lines.push(`Hinweis: ${info.context_note}`);
+    if (info.knowledge_cutoff) lines.push(`Knowledge Cutoff: ${info.knowledge_cutoff}`);
+    if (info.is_open_weight === true) lines.push('Open Weights: ja');
+    if (info.error) lines.push(`Hinweis: ${info.error}`);
+    if (info.note) lines.push(`Hinweis: ${info.note}`);
+    $('testOut').textContent = lines.join('\n');
+  } catch(e) { $('testOut').textContent = 'Fehler: ' + (e.data?.error||e.message); }
+};
+async function loadEditor(which) {
+  const map = {
+    providers:['/admin/api/providers','providersText','providersRawMsg'],
+    env:['/admin/api/litellm-env','envText','envMsg'],
+    registry:['/admin/api/registry','registryText','registryMsg'],
+    clientsRaw:['/admin/api/clients-raw','clientsText','clientsRawMsg'],
+  };
+  const [url, el, msgId] = map[which];
+  try { const d = await api(url); $(el).value = d.content; }
+  catch (e) { setMsg(msgId || (which+'Msg'), 'Laden fehlgeschlagen: '+e.message, false); }
+}
+async function saveEditor(which, url, el, msg) {
+  try {
+    await api(url, { method:'PUT', body: JSON.stringify({ content: $(el).value }) });
+    setMsg(msg, 'Gespeichert. Neustart nötig, damit es wirkt.', true);
+  } catch (e) { setMsg(msg, 'Fehler: ' + (e.data?.error || e.message), false); }
+}
+$('saveProviders').onclick = () => saveEditor('providers','/admin/api/providers','providersText','providersRawMsg');
+$('saveEnv').onclick = () => saveEditor('env','/admin/api/litellm-env','envText','envMsg');
+$('saveRegistry').onclick = () => saveEditor('registry','/admin/api/registry','registryText','registryMsg');
+$('saveClientsRaw').onclick = async () => {
+  try {
+    await api('/admin/api/clients-raw', { method:'PUT', body: JSON.stringify({ content: $('clientsText').value }) });
+    setMsg('clientsRawMsg','Gespeichert. Hot-Reload aktiv (kein Neustart).',true);
+    loadClients();
+  } catch(e) { setMsg('clientsRawMsg','Fehler: '+(e.data?.error||e.message),false); }
+};
+
+$('changeAdminPassword').onclick = async () => {
+  const body = {
+    current_password: $('adminPwCurrent').value,
+    new_password: $('adminPwNew').value,
+    confirm_password: $('adminPwConfirm').value,
+  };
+  try {
+    const r = await api('/admin/api/admin-password', { method:'POST', body: JSON.stringify(body) });
+    $('adminPwCurrent').value = ''; $('adminPwNew').value = ''; $('adminPwConfirm').value = '';
+    showDefaultPw(false);
+    setMsg('adminPwMsg', r.restart_required ? 'Kennwort geändert. App neu starten.'
+      : 'Kennwort geändert. Andere Sitzungen wurden abgemeldet.', true);
+  } catch(e) { setMsg('adminPwMsg','Fehler: '+(e.data?.error||e.message),false); }
+};
+function reloadWhenReady(delayMs = 6000) {
+  let tries = 0;
+  const check = async () => {
+    tries += 1;
+    try {
+      const res = await fetch('/health', { cache: 'no-store' });
+      if (res.ok) { window.location.reload(); return; }
+    } catch {}
+    if (tries < 20) setTimeout(check, 2000);
+  };
+  setTimeout(check, delayMs);
+}
+
+$('backupDownload').onclick = async () => {
+  setMsg('backupMsg','Erstelle Backup …',true);
+  try {
+    const res = await fetch('/admin/api/backup/export', {
+      method:'POST', credentials:'same-origin',
+      headers:{'Content-Type':'application/json','X-Admin-Request':'1'},
+      body: JSON.stringify({ include_secrets: $('backupIncludeSecrets').checked })
+    });
+    if (!res.ok) {
+      let d = null; try { d = await res.json(); } catch {}
+      throw new Error(d?.error || ('HTTP ' + res.status));
+    }
+    const blob = await res.blob();
+    const cd = res.headers.get('Content-Disposition') || '';
+    const match = cd.match(/filename="?([^";]+)"?/);
+    const name = match ? match[1] : 'ai-gateway-backup.zip';
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setMsg('backupMsg','Backup heruntergeladen.',true);
+  } catch(e) { setMsg('backupMsg','Fehler: '+e.message,false); }
+};
+
+$('backupRestore').onclick = async () => {
+  const file = $('backupFile').files[0];
+  if (!file) { setMsg('backupMsg','Bitte eine ZIP-Datei auswählen.',false); return; }
+  if (!confirm('Backup wiederherstellen? Die aktuelle Konfiguration wird überschrieben; App + LiteLLM starten neu. Danach ist ein erneutes Login nötig.')) return;
+  setMsg('backupMsg','Importiere Backup …',true);
+  try {
+    const res = await fetch('/admin/api/backup/import', {
+      method:'POST', credentials:'same-origin',
+      headers:{'Content-Type':'application/zip','X-Admin-Request':'1'},
+      body: await file.arrayBuffer()
+    });
+    let d = null; try { d = await res.json(); } catch {}
+    if (!res.ok) throw new Error(d?.error || ('HTTP ' + res.status));
+    $('backupFile').value = '';
+    setMsg('backupMsg','Backup importiert. Neustart läuft; Seite lädt neu …',true);
+    reloadWhenReady(6000);
+  } catch(e) { setMsg('backupMsg','Fehler: '+e.message,false); }
+};
+
+async function restart(service, msgId) {
+  try {
+    await api('/admin/api/restart', { method:'POST', body: JSON.stringify({ service }) });
+    const appRestart = service === 'app' || service === 'all';
+    setMsg(msgId, appRestart ? 'Neustart läuft. Seite lädt neu, sobald der Dienst wieder erreichbar ist …'
+                             : 'Neustart angestoßen …', true);
+    if (appRestart) {
+      let tries = 0;
+      const reloadWhenReady = async () => {
+        tries += 1;
+        try {
+          const res = await fetch('/health', { cache: 'no-store' });
+          if (res.ok) { window.location.reload(); return; }
+        } catch {}
+        if (tries < 20) setTimeout(reloadWhenReady, 2000);
+      };
+      setTimeout(reloadWhenReady, 6000);
+    }
+  } catch (e) { setMsg(msgId,'Fehler: '+e.message,false); }
+}
+$('restartLitellm1').onclick = () => restart('all','providersMsg');
+$('restartProvidersRaw').onclick = () => restart('all','providersRawMsg');
+$('restartLitellm2').onclick = () => restart('litellm','envMsg');
+$('restartLitellm3').onclick = () => restart('litellm','settingsMsg');
+$('restartApp1').onclick = () => restart('app','registryMsg');
+$('restartApp2').onclick = () => restart('app','settingsMsg');
+$('restartAll').onclick = () => restart('all','settingsMsg');
+
+let clientsState = [];
+let editingClient = null;
+async function loadClients() {
+  try {
+    const d = await api('/admin/api/clients');
+    clientsState = d.clients;
+    $('clientsSummary').textContent = d.clients.length
+      ? `${d.clients.length} Client(s): ${d.clients.map(c=>c.name).join(', ')}`
+      : 'Keine Clients.';
+    const rows = d.clients.map(c => `<tr>
+      <td>${c.name}</td><td>${(c.scopes||[]).join(',')}</td><td>${(c.models||[]).join(',')}</td>
+      <td>${(c.projects||[]).join(',')}</td>
+      <td>${Object.entries(c.sessions||{}).map(([p,ids])=>`${p}:${(ids||[]).length}`).join(', ')||'-'}</td>
+      <td>${c.disabled?'disabled':'active'}</td>
+      <td><button class="ghost" onclick="showClientSetup('${c.name}')">Zugangsdaten</button>
+          <button class="ghost" onclick="editClient('${c.name}')">Bearbeiten</button>
+          <button class="ghost" onclick="toggleClient('${c.name}',${!c.disabled})">${c.disabled?'Aktivieren':'Deaktivieren'}</button>
+          <button class="danger" onclick="deleteClient('${c.name}')">Löschen</button></td></tr>`).join('');
+    $('clientsTable').innerHTML = `<table><tr><th>Name</th><th>Scopes</th><th>Modelle</th><th>Projekte</th><th>Sessions</th><th>Status</th><th></th></tr>${rows}</table>`;
+  } catch (e) { $('clientsTable').textContent = 'Fehler: ' + e.message; }
+}
+window.toggleClient = async (name, disabled) => {
+  try { await api('/admin/api/clients/'+encodeURIComponent(name), { method:'PATCH', body: JSON.stringify({ disabled }) }); loadClients(); }
+  catch (e) { alert('Fehler: '+e.message); }
+};
+window.deleteClient = async (name) => {
+  if (!confirm('Client ' + name + ' löschen?')) return;
+  try { await api('/admin/api/clients/'+encodeURIComponent(name), { method:'DELETE' }); loadClients(); }
+  catch (e) { alert('Fehler: '+e.message); }
+};
+async function refreshClientToken(name){
+  $('editToken').value = '';
+  $('editToken').dataset.original = '';
+  $('editToken').placeholder = 'wird geladen …';
+  try {
+    const r = await api('/admin/api/clients/'+encodeURIComponent(name)+'/token');
+    if (editingClient !== name) return;
+    if (r.token) {
+      $('editToken').value = r.token;
+      $('editToken').dataset.original = r.token;
+      $('editToken').placeholder = '';
+    } else {
+      $('editToken').placeholder = 'nur Hash gespeichert – neu eingeben oder „Token neu erzeugen“';
+    }
+  } catch(e) { if (editingClient === name) $('editToken').placeholder = 'Token konnte nicht geladen werden'; }
+}
+let clientSessionsState = {};
+let clientSessionsAvailable = {};
+function renderClientSessions(){
+  const explicit = splitList($('editProjects').value).filter(p=>p!=='*');
+  const projects = [...new Set([...explicit, ...Object.keys(clientSessionsState),
+                                ...Object.keys(clientSessionsAvailable)])];
+  if (!projects.length) {
+    $('editSessions').innerHTML = '<div class="msg">Projekt angeben (bei * erforderlich) oder explizite Projekte wählen.</div>';
+    return;
+  }
+  const blocks = projects.map(p=>{
+    const available = clientSessionsAvailable[p] || [];
+    const selected = new Set(clientSessionsState[p] || []);
+    const known = new Set(available.map(s=>s.id));
+    const chip = (id, label, active) => `<button type="button" class="chip${active?' active':''}" data-project="${esc(p)}" data-session="${esc(id)}">${esc(label)}</button>`;
+    const all = chip('', 'alle', selected.size===0);
+    const items = available.map(s=>chip(s.id, s.id + (s.title?' — '+s.title:''), selected.has(s.id)));
+    const extra = [...selected].filter(id=>!known.has(id)).map(id=>chip(id, id+' (nicht in Liste)', true));
+    return `<div class="session-block" style="margin-top:10px">
+      <div><strong>${esc(p)}</strong> <span class="msg">${available.length ? available.length+' Sessions' : 'noch nicht geladen'}</span></div>
+      <div class="chips" style="max-height:180px;overflow:auto">${all}${items.join('')}${extra.join('')}</div>
+    </div>`;
+  }).join('');
+  $('editSessions').innerHTML = blocks;
+}
+$('loadClientSessions').onclick = async () => {
+  const explicit = splitList($('editProjects').value).filter(p=>p!=='*');
+  const manual = $('sessionProject').value.trim();
+  const projects = [...new Set([...explicit, ...(manual ? [manual] : [])])];
+  if (!projects.length) {
+    setMsg('clientSessionsMsg','Projekt angeben (bei * erforderlich).',false);
+    renderClientSessions();
+    return;
+  }
+  setMsg('clientSessionsMsg','Lade Sessions …',true);
+  const results = await Promise.all(projects.map(async p => {
+    try { const r = await api('/admin/api/projects/'+encodeURIComponent(p)+'/sessions'); return [p, r.sessions||[], null]; }
+    catch(e) { return [p, [], (e.data?.error||e.message)]; }
+  }));
+  const errors = [];
+  for (const [p, sessions, err] of results) {
+    clientSessionsAvailable[p] = sessions;
+    if (err) errors.push(`${p}: ${err}`);
+  }
+  setMsg('clientSessionsMsg', errors.length ? 'Teilweise Fehler: '+errors.join('; ') : 'Sessions geladen.', !errors.length);
+  renderClientSessions();
+};
+$('editSessions').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button.chip'); if (!b) return;
+  const project = b.dataset.project; const sid = b.dataset.session;
+  if (!sid) { delete clientSessionsState[project]; }
+  else {
+    const list = new Set(clientSessionsState[project] || []);
+    if (list.has(sid)) list.delete(sid); else list.add(sid);
+    if (list.size) clientSessionsState[project] = [...list]; else delete clientSessionsState[project];
+  }
+  renderClientSessions();
+});
+$('editProjects').addEventListener('input', renderClientSessions);
+let clientOptionsState = null;
+async function loadClientOptions(){
+  if (clientOptionsState) return clientOptionsState;
+  const [m, a] = await Promise.all([api('/admin/api/models'), api('/admin/api/agents')]);
+  const models = [...(m.chat||[]), ...(m.embeddings||[]), ...(m.rerank||[])].map(x=>x.id);
+  clientOptionsState = {
+    models: [...new Set(models)].sort(),
+    projects: [...new Set((a.projects||[]).map(p=>p.name))].sort(),
+  };
+  return clientOptionsState;
+}
+function renderClientChips(){
+  if (!clientOptionsState) return;
+  const chip = (kind, value, label) => {
+    const input = kind==='models' ? $('editModels') : $('editProjects');
+    const active = splitList(input.value).includes(value);
+    return `<button type="button" class="chip${active?' active':''}" data-kind="${kind}" data-value="${esc(value)}">${esc(label)}</button>`;
+  };
+  const build = (kind, values) => [chip(kind, '*', 'alle (*)'), ...values.map(v=>chip(kind, v, v))].join('');
+  $('editModelChips').innerHTML = build('models', clientOptionsState.models);
+  $('editProjectChips').innerHTML = build('projects', clientOptionsState.projects);
+}
+function toggleClientChip(kind, value){
+  const input = kind==='models' ? $('editModels') : $('editProjects');
+  let list = splitList(input.value);
+  if (value === '*') {
+    list = list.includes('*') ? [] : ['*'];
+  } else {
+    list = list.filter(v=>v!=='*');
+    list = list.includes(value) ? list.filter(v=>v!==value) : [...list, value];
+  }
+  input.value = list.join(', ');
+  renderClientChips();
+}
+const chipClick = (ev) => { const b = ev.target.closest('button.chip'); if (b) toggleClientChip(b.dataset.kind, b.dataset.value); };
+$('editModelChips').addEventListener('click', chipClick);
+$('editProjectChips').addEventListener('click', chipClick);
+$('editModels').addEventListener('input', renderClientChips);
+$('editProjects').addEventListener('input', renderClientChips);
+window.editClient = (name) => {
+  const c = (clientsState||[]).find(x=>x.name===name);
+  if(!c) return;
+  editingClient = name;
+  $('editClientName').textContent = name;
+  $('editName').value = c.name || '';
+  $('editScopes').value = (c.scopes||[]).join(', ');
+  $('editModels').value = (c.models||[]).join(', ');
+  $('editProjects').value = (c.projects||[]).join(', ');
+  $('editDisabled').checked = !!c.disabled;
+  clientSessionsState = Object.fromEntries(Object.entries(c.sessions||{}).map(([k,v])=>[k, Array.isArray(v)?[...v]:[]]));
+  clientSessionsAvailable = {};
+  $('sessionProject').value = '';
+  setMsg('clientSessionsMsg','',true);
+  renderClientSessions();
+  refreshClientToken(name);
+  renderClientChips();
+  loadClientOptions().then(renderClientChips).catch(()=>{
+    $('editModelChips').textContent = 'Verfügbare Modelle konnten nicht geladen werden';
+    $('editProjectChips').textContent = 'Verfügbare Projekte konnten nicht geladen werden';
+  });
+  setMsg('editClientMsg','',true);
+  $('clientEditCard').classList.remove('hidden');
+  $('clientEditCard').scrollIntoView({behavior:'smooth', block:'nearest'});
+};
+$('cancelClient').onclick = () => { $('clientEditCard').classList.add('hidden'); editingClient=null; };
+$('copyClientToken').onclick = async () => {
+  const v = $('editToken').value.trim();
+  if(!v) { setMsg('editClientMsg','Kein sichtbarer Token vorhanden.',false); return; }
+  try { await navigator.clipboard.writeText(v); setMsg('editClientMsg','Token kopiert.',true); }
+  catch(e) {
+    $('editToken').select();
+    try { document.execCommand('copy'); setMsg('editClientMsg','Token kopiert.',true); }
+    catch(_) { setMsg('editClientMsg','Kopieren fehlgeschlagen.',false); }
+  }
+};
+$('saveClient').onclick = async () => {
+  if(!editingClient) return;
+  const projectList = splitList($('editProjects').value);
+  const body = {
+    name: $('editName').value.trim(),
+    scopes: splitList($('editScopes').value),
+    models: splitList($('editModels').value),
+    projects: projectList,
+    disabled: $('editDisabled').checked,
+  };
+  const sessions = {};
+  for (const [p, ids] of Object.entries(clientSessionsState)) {
+    if (!ids || !ids.length) continue;
+    if (!projectList.includes('*') && !projectList.includes(p)) continue;
+    sessions[p] = ids;
+  }
+  body.sessions = sessions;
+  const tok = $('editToken').value.trim();
+  if (tok && tok !== ($('editToken').dataset.original||'')) body.token = tok;
+  try {
+    const r = await api('/admin/api/clients/'+encodeURIComponent(editingClient), {method:'PATCH', body: JSON.stringify(body)});
+    editingClient = r.name || body.name;
+    $('editClientName').textContent = editingClient;
+    if (body.token) {
+      $('editToken').value = body.token;
+      $('editToken').dataset.original = body.token;
+    } else {
+      refreshClientToken(editingClient);
+    }
+    const projects = splitList($('editProjects').value);
+    if (!projects.includes('*')) {
+      for (const p of Object.keys(clientSessionsState)) if (!projects.includes(p)) delete clientSessionsState[p];
+    }
+    renderClientSessions();
+    setMsg('editClientMsg', body.token ? 'Gespeichert (Token geändert).' : 'Gespeichert.', true);
+    loadClients();
+  } catch(e) { setMsg('editClientMsg','Fehler: '+(e.data?.error||e.message),false); }
+};
+$('rotateClient').onclick = async () => {
+  if(!editingClient) return;
+  if(!confirm('Neuen Token erzeugen? Der bisherige Token wird sofort ungültig.')) return;
+  try {
+    const r = await api('/admin/api/clients/'+encodeURIComponent(editingClient)+'/rotate', {method:'POST', body:'{}'});
+    $('editToken').value = r.token;
+    $('editToken').dataset.original = r.token;
+    setMsg('editClientMsg','Token neu erzeugt (oben ersetzt).',true);
+    loadClients();
+  } catch(e) { setMsg('editClientMsg','Fehler: '+(e.data?.error||e.message),false); }
+};
+let setupClient = null;
+window.showClientSetup = async (name) => {
+  try {
+    const s = await api('/admin/api/clients/'+encodeURIComponent(name)+'/setup');
+    setupClient = name;
+    $('setupClientName').textContent = name;
+    const tok = s.token_visible ? s.token : '<TOKEN>';
+    const scopes = s.scopes||[]; const models = s.models||[]; const projects = s.projects||[];
+    const sessions = s.sessions||{};
+    const lines = [];
+    lines.push('Client:   ' + s.name);
+    lines.push('Base URL: ' + s.base_url);
+    lines.push('Token:    ' + (s.token_visible ? s.token : '(nur Hash gespeichert – „Token neu erzeugen" nutzen)'));
+    lines.push('Header:   Authorization: Bearer ' + tok);
+    lines.push('');
+    lines.push('Scopes:   ' + (scopes.join(', ') || '-'));
+    lines.push('Modelle:  ' + (models.join(', ') || '(keine)'));
+    lines.push('Projekte: ' + (projects.join(', ') || '(keine)'));
+    const avail = s.available || {};
+    const groups = [['Chat', avail.chat], ['Embeddings', avail.embeddings],
+                    ['Rerank', avail.rerank], ['Agenten', avail.agents]];
+    if (groups.some(([, list]) => Array.isArray(list) && list.length)) {
+      lines.push('Verfügbar:');
+      for (const [label, list] of groups) {
+        if (Array.isArray(list) && list.length) lines.push('  ' + label + ': ' + list.join(', '));
+      }
+    } else {
+      lines.push('Verfügbar: (keine)');
+    }
+    const sessLines = Object.entries(sessions).map(([p, ids]) => `${p}: ${(ids||[]).join(', ')}`);
+    if (sessLines.length) {
+      lines.push('Sessions: ' + sessLines.join(' | '));
+      const multi = Object.values(sessions).some(ids => (ids||[]).length > 1);
+      lines.push('          ' + (multi ? 'X-OpenCode-Session: <ses_id> erforderlich (mehrere erlaubt)'
+                                            : 'X-OpenCode-Session wird automatisch gesetzt'));
+    }
+    lines.push('');
+    lines.push('Endpunkte:');
+    if (scopes.includes('model') || scopes.includes('agent')) lines.push('  GET  ' + s.base_url + '/models');
+    if (scopes.includes('model') || scopes.includes('agent')) lines.push('  POST ' + s.base_url + '/chat/completions');
+    if (scopes.includes('model')) {
+      lines.push('  POST ' + s.base_url + '/embeddings');
+      lines.push('  POST ' + s.base_url + '/rerank');
+    }
+    lines.push('');
+    const agentModels = avail.agents || [];
+    const chatModels = avail.chat || [];
+    const embedModels = avail.embeddings || [];
+    const rerankModels = avail.rerank || [];
+    if (scopes.includes('agent') && agentModels.length) {
+      lines.push('Beispiel (Agent):');
+      lines.push(`  curl -s ${s.base_url}/chat/completions \\`);
+      lines.push(`    -H "Authorization: Bearer ${tok}" \\`);
+      lines.push('    -H "Content-Type: application/json" \\');
+      lines.push(`    -d '{"model":"${agentModels[0]}","messages":[{"role":"user","content":"Hallo"}]}'`);
+    } else if (chatModels.length) {
+      lines.push('Beispiel (Chat):');
+      lines.push(`  curl -s ${s.base_url}/chat/completions \\`);
+      lines.push(`    -H "Authorization: Bearer ${tok}" \\`);
+      lines.push('    -H "Content-Type: application/json" \\');
+      lines.push(`    -d '{"model":"${chatModels[0]}","messages":[{"role":"user","content":"Hallo"}]}'`);
+    } else if (embedModels.length) {
+      lines.push('Beispiel (Embeddings):');
+      lines.push(`  curl -s ${s.base_url}/embeddings \\`);
+      lines.push(`    -H "Authorization: Bearer ${tok}" \\`);
+      lines.push('    -H "Content-Type: application/json" \\');
+      lines.push(`    -d '{"model":"${embedModels[0]}","input":"Hallo"}'`);
+    } else if (rerankModels.length) {
+      lines.push('Beispiel (Rerank):');
+      lines.push(`  curl -s ${s.base_url}/rerank \\`);
+      lines.push(`    -H "Authorization: Bearer ${tok}" \\`);
+      lines.push('    -H "Content-Type: application/json" \\');
+      lines.push(`    -d '{"model":"${rerankModels[0]}","query":"Hallo","documents":["Welt"]}'`);
+    } else {
+      lines.push('Beispiel:');
+      lines.push(`  curl -s ${s.base_url}/chat/completions \\`);
+      lines.push(`    -H "Authorization: Bearer ${tok}" \\`);
+      lines.push('    -H "Content-Type: application/json" \\');
+      lines.push(`    -d '{"model":"<MODELL>","messages":[{"role":"user","content":"Hallo"}]}'`);
+    }
+    if (s.disabled) lines.push('', 'ACHTUNG: Client ist deaktiviert.');
+    $('clientSetup').textContent = lines.join('\n');
+    setMsg('setupMsg','',true);
+    $('clientSetupCard').classList.remove('hidden');
+    $('clientSetupCard').scrollIntoView({behavior:'smooth', block:'nearest'});
+  } catch(e) { alert('Fehler: '+(e.data?.error||e.message)); }
+};
+$('closeClientSetup').onclick = () => { $('clientSetupCard').classList.add('hidden'); setupClient=null; };
+$('copyClientSetup').onclick = async () => {
+  const text = $('clientSetup').textContent;
+  try { await navigator.clipboard.writeText(text); setMsg('setupMsg','Kopiert.',true); }
+  catch(e) {
+    const range = document.createRange(); range.selectNodeContents($('clientSetup'));
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    try { document.execCommand('copy'); setMsg('setupMsg','Kopiert.',true); }
+    catch(_) { setMsg('setupMsg','Kopieren fehlgeschlagen.',false); }
+  }
+};
+$('rotateSetupToken').onclick = async () => {
+  if(!setupClient) return;
+  if(!confirm('Neuen Token erzeugen? Der bisherige Token wird sofort ungültig.')) return;
+  try {
+    await api('/admin/api/clients/'+encodeURIComponent(setupClient)+'/rotate', {method:'POST', body:'{}'});
+    setMsg('setupMsg','Token neu erzeugt.',true);
+    showClientSetup(setupClient);
+    loadClients();
+  } catch(e) { setMsg('setupMsg','Fehler: '+(e.data?.error||e.message),false); }
+};
+$('createClient').onclick = async () => {
+  const body = {
+    name: $('newName').value.trim(),
+    scopes: $('newScopes').value.split(',').map(s=>s.trim()).filter(Boolean),
+    models: $('newModels').value.split(',').map(s=>s.trim()).filter(Boolean),
+    projects: $('newProjects').value.split(',').map(s=>s.trim()).filter(Boolean),
+  };
+  try {
+    const r = await api('/admin/api/clients', { method:'POST', body: JSON.stringify(body) });
+    $('created').classList.remove('hidden');
+    $('created').textContent = `Base URL: ${r.base_url}\nToken:     ${r.token}\nHeader:    ${r.example}\n\n( Token ist später unter „Bearbeiten" sichtbar. )`;
+    setMsg('createMsg','Client angelegt.',true); loadClients();
+  } catch (e) { setMsg('createMsg','Fehler: ' + (e.data?.error || e.message), false); }
+};
+
+let providerState = { models: [], general_settings: {}, litellm_settings: {} };
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
+function splitList(v){return String(v||'').split(',').map(s=>s.trim()).filter(Boolean);}
+async function loadProviders(){
+  try{
+    const [d, a, r] = await Promise.all([api('/admin/api/providers/structured'), api('/admin/api/agents'), api('/admin/api/rerank')]);
+    providerState=d; agentState=a; rerankState=r;
+    providerPresets = d.presets || providerPresets;
+    renderProviders();
+  }catch(e){ setMsg('providersMsg','Laden fehlgeschlagen: '+e.message,false); }
+}
+function renderProviders(){
+  const rows=providerState.models.map((m,i)=>`<tr data-i="${i}">
+    <td><input class="p-name" value="${esc(m.model_name)}" placeholder="go-chat"></td>
+    <td><input class="p-model" list="providerPrefixes" value="${esc(m.provider_model)}" placeholder="openai/gpt-4o"></td>
+    <td><select class="p-mode"><option value=""${m.mode!=='embedding'?' selected':''}>chat</option><option value="embedding"${m.mode==='embedding'?' selected':''}>embedding</option></select></td>
+    <td><button class="danger" onclick="delProviderRow(${i})">×</button></td></tr>`).join('');
+  const agents=(agentState.projects||[]).map((p,i)=>`<tr data-a="${i}">
+    <td><span>${esc(p.name)}</span></td>
+    <td><span>${esc(p.server)}:${esc(p.directory)}</span></td>
+    <td><select disabled><option>agent</option></select></td>
+    <td><button class="danger" onclick="delAgentProject(${i})">×</button></td></tr>`).join('');
+  const rerank=(rerankState.models||[]).map((p,i)=>`<tr data-r="${i}">
+    <td><span>${esc(p.name)}</span></td>
+    <td><span>${esc(p.base)}</span></td>
+    <td><select disabled><option>rerank</option></select></td>
+    <td><button class="danger" onclick="delRerank(${i})">×</button></td></tr>`).join('');
+  $('providersTable').innerHTML=`<tr><th>Name</th><th>Provider/Modell bzw. Server:Verzeichnis bzw. Base-URL</th><th>Modus (Override)</th><th></th></tr>${rows}${agents}${rerank}`;
+}
+window.delAgentProject=(i)=>{ agentState.projects.splice(i,1); renderProviders(); };
+window.delRerank=(i)=>{ rerankState.models.splice(i,1); renderProviders(); };
+window.delProviderRow=(i)=>{providerState.models.splice(i,1);renderProviders();};
+$('addProviderRow').onclick=()=>{providerState.models.push({model_name:'',provider_model:'',api_key_env:'',api_base_env:'',mode:'',extra:{},api_key_literal:'',api_base_literal:''});renderProviders();};
+$('saveProvidersStructured').onclick=async()=>{
+  const rows=[...$('providersTable').querySelectorAll('tr[data-i]')];
+  const models=rows.map(tr=>{const i=Number(tr.dataset.i);const old=providerState.models[i]||{};return {
+    model_name: tr.querySelector('.p-name').value.trim(),
+    provider_model: tr.querySelector('.p-model').value.trim(),
+    api_key_env: old.api_key_env||'',
+    api_base_env: old.api_base_env||'',
+    mode: tr.querySelector('.p-mode').value,
+    extra: old.extra||{}, api_key_literal: old.api_key_literal||'', api_base_literal: old.api_base_literal||''
+  };});
+  try{
+    await api('/admin/api/providers/structured',{method:'PUT',body:JSON.stringify({models,general_settings:providerState.general_settings,litellm_settings:providerState.litellm_settings})});
+    await api('/admin/api/agents',{method:'PUT',body:JSON.stringify({servers:agentState.servers||{},projects:agentState.projects||[]})});
+    await api('/admin/api/rerank',{method:'PUT',body:JSON.stringify({models:rerankState.models||[]})});
+    setMsg('providersMsg','Gespeichert. LiteLLM + App neu starten.',true); loadProviders();
+  }catch(e){ setMsg('providersMsg','Fehler: '+(e.data?.error||e.message),false); }
+};
+let providerSettingsState = { providers: [] };
+let providerPresets = [];
+function renderProviderPresets(){
+  const sel=$('providerPreset'); if(!sel) return;
+  sel.innerHTML=(providerPresets||[]).map((p,i)=>`<option value="${i}">${esc(p.label||p.name)}</option>`).join('');
+}
+let discoveredModels = [];
+async function loadProviderSettings(){
+  try{ const d = await api('/admin/api/provider-settings'); providerSettingsState = d; providerPresets = d.presets || providerPresets; renderProviderSettings(); renderDiscoverProviders(); renderProviderPresets(); }
+  catch(e){ setMsg('providerSettingsMsg','Laden fehlgeschlagen: '+e.message,false); }
+}
+function renderProviderSettings(){
+  const opts=(sel)=>`<option value="openai"${sel==='openai'?' selected':''}>openai</option><option value="anthropic"${sel==='anthropic'?' selected':''}>anthropic</option><option value="gemini"${sel==='gemini'?' selected':''}>gemini</option><option value="tei"${sel==='tei'?' selected':''}>tei</option><option value="none"${sel==='none'?' selected':''}>none (manuell)</option>`;
+  const rows=(providerSettingsState.providers||[]).map((p,i)=>`<tr data-i="${i}">
+    <td><input class="ps-name" value="${esc(p.name)}" placeholder="openai"></td>
+    <td><input class="ps-prefix" value="${esc(p.prefix)}" placeholder="openai"></td>
+    <td><select class="ps-disc">${opts(p.discovery||'openai')}</select></td>
+    <td><input class="ps-base" value="${esc(p.base||'')}" placeholder="https://..."></td>
+    <td><input class="ps-token" value="${esc(p.key_value||'')}" placeholder="Token/Key"></td>
+    <td><button class="danger" onclick="delProviderSetting(${i})">×</button></td></tr>`).join('');
+  $('providerSettingsTable').innerHTML=`<tr><th>Name</th><th>Prefix</th><th>Discovery</th><th>Base-URL (Override)</th><th>Provider Key/Token</th><th></th></tr>${rows}`;
+}
+window.delProviderSetting=(i)=>{providerSettingsState.providers.splice(i,1);renderProviderSettings();renderDiscoverProviders();};
+function renderDiscoverProviders(){
+  const sel=$('discoverProvider'); const cur=sel.value;
+  sel.innerHTML=(providerSettingsState.providers||[]).map(p=>`<option value="${esc(p.name)}">${esc(p.name)}</option>`).join('');
+  if(cur) sel.value=cur;
+}
+$('addProviderSetting').onclick=()=>{
+  const idx=Number($('providerPreset').value||0);
+  const preset=(providerPresets||[])[idx]||{name:'',prefix:'',discovery:'openai',base:'',apply_base:true};
+  let name=preset.name||'';
+  const existing=new Set((providerSettingsState.providers||[]).map(p=>p.name));
+  if(name){const base=name;let n=2;while(existing.has(name)){name=`${base}-${n}`;n++;}}
+  providerSettingsState.providers.push({name,prefix:preset.prefix||'',discovery:preset.discovery||'openai',base:preset.base||'',apply_base:preset.apply_base!==false,mode:preset.mode||'chat',api_key_env:'',base_env:''});
+  renderProviderSettings();renderDiscoverProviders();
+};
+$('saveProviderSettings').onclick=async()=>{
+  const rows=[...$('providerSettingsTable').querySelectorAll('tr[data-i]')];
+  const providers=rows.map(tr=>{const i=Number(tr.dataset.i);const old=providerSettingsState.providers[i]||{};
+    const payload={
+      name:tr.querySelector('.ps-name').value.trim(),
+      prefix:tr.querySelector('.ps-prefix').value.trim(),
+      discovery:tr.querySelector('.ps-disc').value,
+      mode: old.mode||'chat',
+      base:tr.querySelector('.ps-base').value.trim(),
+      token:tr.querySelector('.ps-token').value.trim(),
+      api_key_env: old.api_key_env||'',
+      base_env: old.base_env||''
+    };
+    if (typeof old.apply_base === 'boolean') payload.apply_base=old.apply_base;
+    return payload;
+  });
+  try{ await api('/admin/api/provider-settings',{method:'PUT',body:JSON.stringify({providers})}); setMsg('providerSettingsMsg','Gespeichert.',true); loadProviderSettings(); }
+  catch(e){ setMsg('providerSettingsMsg','Fehler: '+(e.data?.error||e.message),false); }
+};
+$('discoverBtn').onclick=async()=>{
+  $('discoverList').textContent='…'; setMsg('discoverMsg','',true);
+  try{ const r=await api('/admin/api/provider-models',{method:'POST',body:JSON.stringify({name:$('discoverProvider').value})});
+    if(!r.ok){ $('discoverList').textContent='Fehler: '+r.error; return; }
+    let html='';
+    if (r.agents && r.agents.length) html += '<div class="msg">Agenten: '+r.agents.map(esc).join(', ')+'</div>';
+    if (r.projects && r.projects.length) {
+      html += '<div class="msg">Projekte zur Auswahl:</div><div style="max-height:260px;overflow:auto">'+
+        r.projects.map(p=>`<label style="display:block;font-size:13px"><input type="checkbox" class="disc-proj" data-name="${esc(p.name)}" data-server="${esc(p.server||'')}" data-directory="${esc(p.directory||'')}" style="width:auto"> ${esc(p.name)} <span class="msg">${esc(p.server||'')}:${esc(p.directory||'')}</span></label>`).join('')+'</div>';
+    }
+    if (r.models && r.models.length) {
+      html += `<div class="msg">${r.models.length} Modelle:</div><div style="max-height:320px;overflow:auto">`+
+        r.models.map(m=>`<label style="display:block;font-size:13px"><input type="checkbox" class="disc-cb" data-id="${esc(m)}" style="width:auto"> ${esc(m)}</label>`).join('')+'</div>';
+    }
+    $('discoverList').innerHTML = html || 'Keine Einträge.';
+  }catch(e){ $('discoverList').textContent='Fehler: '+(e.data?.error||e.message); }
+};
+$('applyDiscover').onclick=async()=>{
+  const ids=[...document.querySelectorAll('.disc-cb:checked')].map(c=>c.dataset.id);
+  const projects=[...document.querySelectorAll('.disc-proj:checked')].map(c=>({name:c.dataset.name,server:c.dataset.server,directory:c.dataset.directory}));
+  try{ const r=await api('/admin/api/provider-apply',{method:'POST',body:JSON.stringify({name:$('discoverProvider').value,models:ids,projects})});
+    if (r.mode==='agent') { setMsg('applyMsg',`Agenten/Projekte übernommen: ${r.verified.length} ok, ${r.missing.length} unbekannt. App neu starten.`,true); loadProviders(); }
+    else if (r.mode==='rerank') { setMsg('applyMsg',`Reranker übernommen: ${r.added.length} (übersprungen ${r.skipped}). App neu starten.`,true); loadProviders(); }
+    else { setMsg('applyMsg',`Übernommen: ${r.added.length} (davon Embeddings: ${(r.embedding||[]).length}, übersprungen ${r.skipped}). LiteLLM + App neu starten.`,true); loadProviders(); }
+  }catch(e){ setMsg('applyMsg','Fehler: '+(e.data?.error||e.message),false); }
+};
+$('restartProviders').onclick=()=>restart('all','applyMsg');
+
+let agentState = { servers: {}, projects: [] };
+let rerankState = { models: [] };
+init();
+</script>
+<datalist id="providerPrefixes">
+  <option>opencode_go/</option><option>openai/</option><option>anthropic/</option><option>gemini/</option>
+  <option>ollama/</option><option>openrouter/</option><option>azure/</option><option>mistral/</option>
+</datalist>
+<datalist id="envKeyNames"></datalist>
+<datalist id="baseEnvNames">
+  <option>OLLAMA_OPENAI_BASE_URL</option><option>OLLAMA_BASE_URL</option>
+  <option>OPENCODE_GO_API_BASE</option><option>OPENAI_BASE_URL</option>
+</datalist>
+</body>
+</html>

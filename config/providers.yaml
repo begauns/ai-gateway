@@ -1,0 +1,12 @@
+# LiteLLM model_list. Wird über die Admin-UI/Provider gepflegt.
+model_list: []
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+litellm_settings:
+  turn_off_message_logging: true
+  drop_params: true
+# Beispiel:
+# - model_name: example-chat
+#   litellm_params:
+#     model: openai/gpt-4o-mini
+#     api_key: os.environ/OPENAI_API_KEY

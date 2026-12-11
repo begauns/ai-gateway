@@ -1,0 +1,20 @@
+# Docker-Minimalbeispiel. Modelle/Projekte werden über die Admin-UI ergänzt.
+listen:
+  host: 0.0.0.0
+  port: 8010
+model_backends:
+  litellm:
+    url: http://127.0.0.1:4001/v1
+    token_env: LITELLM_MASTER_KEY
+    models: []
+agents:
+  servers: {}
+  projects: {}
+embedding_models: []
+rerank_models: {}
+# Beispiel für OpenCode auf dem Docker-Host:
+# agents:
+#   servers:
+#     main: http://host.docker.internal:4096
+#   projects:
+#     example: { server: main, directory: /path/to/project }
