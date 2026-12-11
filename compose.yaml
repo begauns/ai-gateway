@@ -1,6 +1,6 @@
 services:
   init-permissions:
-    image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER}/ai-gateway:${AI_GATEWAY_TAG:-latest}
+    image: ghcr.io/${GHCR_OWNER:-begauns}/ai-gateway:${AI_GATEWAY_TAG:-latest}
     user: "0:0"
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -18,7 +18,7 @@ services:
     restart: "no"
 
   ai-gateway:
-    image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER}/ai-gateway:${AI_GATEWAY_TAG:-latest}
+    image: ghcr.io/${GHCR_OWNER:-begauns}/ai-gateway:${AI_GATEWAY_TAG:-latest}
     container_name: ai-gateway
     env_file:
       - .env

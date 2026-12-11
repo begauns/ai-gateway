@@ -100,7 +100,8 @@ docker compose pull
 docker compose up -d
 ```
 
-`compose.yaml` nutzt `ghcr.io/<owner>/ai-gateway:${AI_GATEWAY_TAG:-latest}`.
+`compose.yaml` nutzt standardmäßig `ghcr.io/begauns/ai-gateway:${AI_GATEWAY_TAG:-latest}`;
+`GHCR_OWNER` kann für Forks überschrieben werden.
 Für reproduzierbare Deployments `AI_GATEWAY_TAG=sha-…` setzen.
 
 ### Volumes / Secrets
@@ -158,10 +159,9 @@ lassen sich über **Einstellungen → Registry** ergänzen.
 
 - **Files:** `docker-compose.yml` mit dem Inhalt von `compose.yaml` (enthält
   `init-permissions` und `ai-gateway`).
-- **Show environment file:** `.env`, z. B.:
+- **Show environment file:** `.env`, z. B. (`GHCR_OWNER` ist optional, Default `begauns`):
 
   ```dotenv
-  GHCR_OWNER=your-github-user
   AI_GATEWAY_TAG=latest
   AI_GATEWAY_PUBLISH_PORT=8010
   AI_GATEWAY_PORT=8010

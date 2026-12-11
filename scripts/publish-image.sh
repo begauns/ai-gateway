@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-OWNER="${GHCR_OWNER:?set GHCR_OWNER}"
+OWNER="${GHCR_OWNER:-begauns}"
 IMAGE="ghcr.io/${OWNER}/ai-gateway"
 cd "$(dirname "$0")/.."
 TAG="${GIT_SHA:-$(git rev-parse --short=12 HEAD 2>/dev/null || date +%Y%m%d%H%M%S)}"
